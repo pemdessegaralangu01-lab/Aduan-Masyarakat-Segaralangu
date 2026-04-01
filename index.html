@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aduan Desa Segaralangu</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+body {font-family:Arial;margin:0;background:#f4f6f9}
+header {background:#2c7be5;color:#fff;padding:15px;text-align:center}
+.container {padding:20px}
+.card {background:#fff;padding:15px;margin-bottom:20px;border-radius:10px}
+input,select,textarea {width:100%;padding:10px;margin-top:8px}
+button {background:#2c7be5;color:#fff;padding:10px;border:none;margin-top:10px;cursor:pointer}
+table {width:100%;border-collapse:collapse;margin-top:10px}
+th,td {border:1px solid #ddd;padding:8px}
+th {background:#2c7be5;color:#fff}
+img {max-width:100px}
+.hidden {display:none}
+</style>
+</head>
+<body>
+
+<header>
+<h2>Aduan Masyarakat</h2>
+<p>Desa Segaralangu</p>
+</header>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div class="card" id="loginCard">
+<h3>Login Admin</h3>
+<input type="password" id="password" placeholder="Password admin">
+<button onclick="login()">Login</button>
+</div>
+
+<!-- FORM -->
+<div class="card hidden" id="formCard">
+<h3>Form Aduan</h3>
+<input id="nama" placeholder="Nama">
+<select id="rw">
+<option value="">Pilih RW</option>
+<option>RW 01</option>
+<option>RW 02</option>
+<option>RW 03</option>
+</select>
+<input type="date" id="tanggal">
+<textarea id="aduan" placeholder="Isi aduan"></textarea>
+<input type="file" id="foto">
+<button onclick="simpan()">Kirim</button>
+</div>
+
+<!-- FILTER -->
+<div class="card hidden" id="filterCard">
+<h3>Filter Data</h3>
+<select id="filterRW" onchange="tampil()">
+<option value="">Semua RW</option>
+<option>RW 01</option>
+<option>RW 02</option>
+<option>RW 03</option>
+</select>
+<input type="date" id="filterTanggal" onchange="tampil()">
+<button onclick="exportPDF()">Export PDF</button>
+</div>
+
+<!-- TABLE -->
+<div class="card hidden" id="dataCard">
+<h3>Data Aduan</h3>
+<table>
+<thead>
+<tr>
+<th>Nama</th><th>RW</th><th>Tanggal</th><th>Aduan</th><th>Foto</th><th>Status</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+<!-- CHART -->
+<div class="card hidden" id="chartCard">
+<h3>Grafik Aduan</h3>
+<canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('aduan')) || [];
+
+function login(){
+if(document.getElementById('password').value==='admin123'){
+document.getElementById('loginCard').classList.add('hidden');
+document.querySelectorAll('.hidden').forEach(e=>e.classList.remove('hidden'));
+tampil();chart();
+}else alert('Password salah');
+}
+
+function simpan(){
+let nama=namaEl.value;
+let rw=rwEl.value;
+let tanggal=tanggalEl.value;
+let aduan=aduanEl.value;
+let file=fotoEl.files[0];
+
+if(!nama||!rw||!tanggal||!aduan){alert('Lengkapi data');return}
+
+let reader=new FileReader();
+reader.onload=function(){
+data.push({nama,rw,tanggal,aduan,foto:reader.result,status:'Diproses'});
+localStorage.setItem('aduan',JSON.stringify(data));
+tampil();chart();
+}
+if(file) reader.readAsDataURL(file);
+else{
+data.push({nama,rw,tanggal,aduan,foto:'',status:'Diproses'});
+localStorage.setItem('aduan',JSON.stringify(data));
+tampil();chart();
+}
+}
+
+const namaEl=document.getElementById('nama');
+const rwEl=document.getElementById('rw');
+const tanggalEl=document.getElementById('tanggal');
+const aduanEl=document.getElementById('aduan');
+const fotoEl=document.getElementById('foto');
+
+function tampil(){
+let tbody=document.getElementById('tbody');
+tbody.innerHTML='';
+
+let frw=filterRW.value;
+let ftgl=filterTanggal.value;
+
+let filtered=data.filter(d=>{
+return (!frw||d.rw===frw)&&(!ftgl||d.tanggal===ftgl)
+});
+
+filtered.forEach((d,i)=>{
+tbody.innerHTML+=`
+<tr>
+<td>${d.nama}</td>
+<td>${d.rw}</td>
+<td>${d.tanggal}</td>
+<td>${d.aduan}</td>
+<td>${d.foto?`<img src="${d.foto}">`:''}</td>
+<td>
+<select onchange="ubahStatus(${i},this.value)">
+<option ${d.status=='Diproses'?'selected':''}>Diproses</option>
+<option ${d.status=='Selesai'?'selected':''}>Selesai</option>
+</select>
+</td>
+</tr>`;
+});
+}
+
+function ubahStatus(i,val){
+data[i].status=val;
+localStorage.setItem('aduan',JSON.stringify(data));
+}
+
+function chart(){
+let count={};
+data.forEach(d=>count[d.rw]=(count[d.rw]||0)+1);
+if(window.c)window.c.destroy();
+window.c=new Chart(chartEl,{type:'bar',data:{labels:Object.keys(count),datasets:[{label:'Aduan',data:Object.values(count)}]}});
+}
+
+const chartEl=document.getElementById('chart');
+
+function exportPDF(){
+const {jsPDF}=window.jspdf;
+let doc=new jsPDF();
+let y=10;
+
+data.forEach(d=>{
+doc.text(`${d.nama} | ${d.rw} | ${d.tanggal} | ${d.status}`,10,y);
+y+=10;
+});
+
+doc.save('laporan_aduan.pdf');
+}
+</script>
+
+</body>
+</html>
